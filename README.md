@@ -1,8 +1,7 @@
 Dans ce TP nous allons déployer une application `rancher-demo` mais cette fois en utilisant `kubectl apply -f`.
 
 *   Changez de contexte pour minikube avec `kubectl config use-context minikube`
-*   Chargez également la configuration de minikube dans `Lens` en cliquant à nouveau sur plus et en selectionnant `minikube`
-*   Créez un dossier `TP_deploy_k8s` sur le bureau de la machine distante et ouvrez le avec `VSCode`.
+*   Créez un dossier `TP_deploy_k8s` sur votre machine et ouvrez le avec `VSCode`.
 
 Nous allons d’abord déployer notre application comme un simple **Pod**
 
