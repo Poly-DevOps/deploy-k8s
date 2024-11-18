@@ -1,26 +1,75 @@
-Dans ce TP nous allons déployer une application `rancher-demo` mais cette fois en utilisant `kubectl apply -f`.
+# Déploiement de l'application `rancher-demo` avec Kubernetes
 
-*   Changez de contexte pour minikube avec `kubectl config use-context minikube`
-*   Créez un dossier `TP_deploy_k8s` sur votre machine et ouvrez le avec `VSCode`.
+Ce guide permet de déployer l'application `rancher-demo` sur un cluster Kubernetes. Il est compatible avec **Minikube** et **Docker Desktop**.
 
-Nous allons d’abord déployer notre application comme un simple **Pod**
+---
 
-*   Créez un fichier `rancher-demo-pod.yaml` avec à l’intérieur le code d’exemple du cours précédent de la partie Pods.
-*   Téléchargez l'image rancher-demo `docker pull salahgo/rancher-demo`
-*   Appliquez le ficher avec `kubectl apply -f <fichier>`
-*   Constatez dans Lens dans la partie pods que les deux conteneurs du pod sont bien démarrés (deux petits carrés vert à droite de la ligne du pod)
-*   Modifiez le nom du pod dans la description précédente et réappliquez la configuration. Kubernetes mets à jour le nom.
-*   Modifier le nom du conteneur `rancher-demo` et réappliquez la configuration. Que ce passe-t-il ?
+## Prérequis
 
-\=> Kubernetes refuse d’appliquer le nouveau nom de conteneur car un pod est largement immutable. Pour changer d’une quelquonque façon les conteneurs du pod il faut supprimer (`kubectl delete -f <fichier>`) et recréer le pod. Mais ce travail de mise à jour devrais être géré par un déploiement pour automatiser et pour garantir la haute disponibilité de notre application `rancher-demo`.
+- Kubernetes activé sur :
+  - **Minikube** ([guide d'installation](https://minikube.sigs.k8s.io/docs/start/))
+  - **Docker Desktop** ([guide d'installation](https://www.docker.com/products/docker-desktop/))
+- Outils nécessaires :
+  - `kubectl` installé
+  - Lens (facultatif, pour visualiser vos clusters)
 
-*   Supprimez le pod.
+---
 
-Avec un déploiement (méthode à utiliser)
-----------------------------------------
+## Configurer le contexte Kubernetes
 
-*   Créez un fichier `rancher-demo-deploy.yaml` avec à l’intérieur le code suivant à compléter:
-  ```
+### Pour Minikube
+
+```bash
+kubectl config use-context minikube
+minikube start
+```
+
+### Pour Docker Desktop
+
+```bash
+kubectl config use-context docker-desktop
+```
+
+---
+
+## Étape 1 : Créer et configurer un Pod
+
+1. Créez un fichier `rancher-demo-pod.yaml` et ajoutez le contenu suivant :
+
+    ```yaml
+    apiVersion: v1
+    kind: Pod
+    metadata:
+      name: rancher-demo-pod
+    spec:
+      containers:
+      - name: rancher-demo
+        image: salahgo/rancher-demo
+        ports:
+        - containerPort: 8080
+    ```
+
+2. Appliquez la configuration :
+
+    ```bash
+    kubectl apply -f rancher-demo-pod.yaml
+    ```
+
+3. Vérifiez que le Pod est créé :
+
+    ```bash
+    kubectl get pods
+    ```
+
+---
+
+## Étape 2 : Passer à un Déploiement
+
+Un **Deployment** permet de gérer les Pods de façon plus robuste.
+
+1. Créez un fichier `rancher-demo-deploy.yaml` avec le contenu suivant :
+
+    ```yaml
     apiVersion: apps/v1
     kind: Deployment
     metadata:
@@ -28,35 +77,48 @@ Avec un déploiement (méthode à utiliser)
       labels:
         app: rancher-demo
     spec:
+      replicas: 2
       selector:
         matchLabels:
           app: rancher-demo
-      strategy:
-        type: Recreate
-      replicas: 1
       template:
         metadata:
           labels:
             app: rancher-demo
         spec:
           containers:
-          - image: <image>
-            name: <name>
+          - name: rancher-demo
+            image: salahgo/rancher-demo
             ports:
-            - containerPort: <port>
-              name: demo-http
-  ```    
+            - containerPort: 8080
+    ```
 
-*   Appliquez ce nouvel objet avec kubectl.
-*   Inspectez le déploiement dans Lens.
-*   Changez le nom d’un conteneur et réappliquez: Cette fois le déploiement se charge créer un nouveau pod avec les bonnes caractéristiques et de supprimer l’ancien.
-*   Changez le nombre de réplicats.
+2. Appliquez le fichier de déploiement :
 
-Ajoutons un service en mode NodePort
-------------------------------------
+    ```bash
+    kubectl apply -f rancher-demo-deploy.yaml
+    ```
 
-*   Créez un fichier `rancher-demo-svc.yaml` avec à l’intérieur le code suivant à compléter:
-  ```
+3. Vérifiez le déploiement et les Pods créés :
+
+    ```bash
+    kubectl get deployments
+    kubectl get pods
+    ```
+
+4. Modifiez le nombre de réplicas en modifiant la ligne `replicas: 2` et réappliquez :
+
+    ```bash
+    kubectl apply -f rancher-demo-deploy.yaml
+    ```
+
+---
+
+## Étape 3 : Exposer l'application avec un Service NodePort
+
+1. Créez un fichier `rancher-demo-svc.yaml` avec le contenu suivant :
+
+    ```yaml
     apiVersion: v1
     kind: Service
     metadata:
@@ -64,34 +126,67 @@ Ajoutons un service en mode NodePort
       labels:
         app: rancher-demo
     spec:
-      ports:
-        - port: <port>
-      selector:
-        app: <app_selector> 
       type: NodePort
-  ```
-  
-*   Appliquez ce nouvel objet avec kubectl.
-*   Inspectez le service dans Lens.
-*   Visitez votre application avec `minikube service rancher-demo-service`, le nombre de réplicat devrait apparaître.
-*   Changez les labels du template et du selector dans le **déploiement** (2 fois `app: rancher-demo` à remplacer dans le fichier ) et supprimez le déploiement et réappliquez.
-*   Constatez que l’application n’est plus accessible dans le navigateur. Pourquoi ?
-*   Ajoutez un service LoadBalancer à la place de NodePort.
+      selector:
+        app: rancher-demo
+      ports:
+      - port: 8080
+        targetPort: 8080
+    ```
 
-Déploiement de l'Application de TP3 dans Minikube
-------------------------------------------
+2. Appliquez le fichier :
 
-Création d'un Déploiement Kubernetes
+    ```bash
+    kubectl apply -f rancher-demo-svc.yaml
+    ```
 
-*   Créez un fichier YAML pour le déploiement de votre application de TP3 "express-sqlite-app".
-*   Définissez les spécifications nécessaires, y compris l'image Docker de votre application, le nombre de répliques, et les ports (utilisez les objets précédents pour ça).
+3. Vérifiez le service créé :
 
-Exposition de l'Application via un Service NodePort
+    ```bash
+    kubectl get services
+    ```
 
-*   Créez un fichier YAML pour le service NodePort.
-*   Configurez les ports et le type de service pour exposer votre application.
+### Accéder à l'application
 
-Exposition via un LoadBalancer
+#### Avec Minikube
 
-*   Modifiez le type de service en LoadBalancer dans votre fichier YAML.
-*   Utilisez minikube tunnel pour exposer le LoadBalancer avec `minikube tunnel`
+```bash
+minikube service rancher-demo-service
+```
+
+#### Avec Docker Desktop
+
+1. Obtenez le **NodePort** :
+
+    ```bash
+    kubectl get service rancher-demo-service
+    ```
+
+2. Accédez à l'application à l'URL suivante :  
+   `http://localhost:<NodePort>`
+
+---
+
+## Étape 4 : Ajouter un Service LoadBalancer (Optionnel)
+
+1. Modifiez `rancher-demo-svc.yaml` pour remplacer `NodePort` par `LoadBalancer` :
+
+    ```yaml
+    spec:
+      type: LoadBalancer
+    ```
+
+2. Appliquez les modifications :
+
+    ```bash
+    kubectl apply -f rancher-demo-svc.yaml
+    ```
+
+3. Vérifiez l'adresse IP externe attribuée :
+
+    ```bash
+    kubectl get service rancher-demo-service
+    ```
+
+4. Accédez à l'application via l'adresse IP affichée.
+
