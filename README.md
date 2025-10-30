@@ -9,9 +9,8 @@ Ce guide permet de déployer l'application `rancher-demo` sur un cluster Kuberne
 - Kubernetes activé sur :
   - **Minikube** ([guide d'installation](https://minikube.sigs.k8s.io/docs/start/))
   - **Docker Desktop** ([guide d'installation](https://www.docker.com/products/docker-desktop/))
-- Outils nécessaires :
+- Outil nécessaire :
   - `kubectl` installé
-  - Lens (facultatif, pour visualiser vos clusters)
 
 ---
 
