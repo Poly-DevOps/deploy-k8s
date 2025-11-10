@@ -189,3 +189,25 @@ minikube service rancher-demo-service
 
 4. Accédez à l'application via l'adresse IP affichée.
 
+
+---
+
+## Déployer sur **EKS (AWS)** - commandes de base
+
+```bash
+# 1) Récupérer/mettre à jour le kubeconfig du cluster EKS
+aws eks update-kubeconfig --name <CLUSTER_NAME>
+
+# 2) Déployer (réutilise les mêmes manifests que ci-dessus)
+kubectl apply -f rancher-demo-pod.yaml
+kubectl apply -f rancher-demo-deploy.yaml
+kubectl apply -f rancher-demo-svc.yaml
+
+# 3) Vérifier l’endpoint du Service
+kubectl get svc rancher-demo-service
+
+# (optionnel) Revenir à Minikube ou Docker Desktop
+kubectl config use-context minikube
+# ou
+kubectl config use-context docker-desktop
+```
