@@ -305,5 +305,3 @@ curl http://<EXTERNAL-IP>/
 ou simplement ouvrir l’URL dans un navigateur.
 
 Si la page de `rancher-demo` apparaît, la configuration des subnets et du LoadBalancer sur EKS est correcte.
-
-```
