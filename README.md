@@ -1,4 +1,3 @@
-````markdown
 # Déploiement de l'application `rancher-demo` avec Kubernetes
 
 Ce guide permet de déployer l'application `rancher-demo` sur un cluster Kubernetes. Il est compatible avec **Minikube** et **Docker Desktop**.
