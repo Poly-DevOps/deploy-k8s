@@ -19,14 +19,20 @@ Ce guide permet de déployer l'application `rancher-demo` sur un cluster Kuberne
 ### Pour Minikube
 
 ```bash
-kubectl config use-context minikube
 minikube start
-````
+kubectl config use-context minikube
+```
 
 ### Pour Docker Desktop
 
 ```bash
 kubectl config use-context docker-desktop
+```
+
+Vérifiez que le cluster est opérationnel :
+
+```bash
+kubectl get nodes
 ```
 
 ---
@@ -101,14 +107,22 @@ Un **Deployment** permet de gérer les Pods de façon plus robuste.
 3. Vérifiez le déploiement et les Pods créés :
 
    ```bash
+   kubectl rollout status deployment/rancher-demo
    kubectl get deployments
    kubectl get pods
    ```
 
-4. Modifiez le nombre de réplicas en modifiant la ligne `replicas: 2` et réappliquez :
+4. Supprimez le Pod autonome créé à l'étape 1 :
+
+   ```bash
+   kubectl delete -f rancher-demo-pod.yaml
+   ```
+
+5. Modifiez le nombre de réplicas en modifiant la ligne `replicas: 2` et réappliquez :
 
    ```bash
    kubectl apply -f rancher-demo-deploy.yaml
+   kubectl get pods
    ```
 
 ---
@@ -153,6 +167,8 @@ Un **Deployment** permet de gérer les Pods de façon plus robuste.
 minikube service rancher-demo-service
 ```
 
+Si un tunnel est ouvert automatiquement, laissez le terminal actif.
+
 #### Avec Docker Desktop
 
 1. Obtenez le **NodePort** :
@@ -162,13 +178,22 @@ minikube service rancher-demo-service
    ```
 
 2. Accédez à l'application à l'URL suivante :
+
    `http://localhost:<NodePort>`
+
+Si l'application n'est pas accessible, utilisez :
+
+```bash
+kubectl port-forward service/rancher-demo-service 8080:8080
+```
+
+Puis accédez à `http://localhost:8080`.
 
 ---
 
 ## Étape 4 : Ajouter un Service LoadBalancer (Optionnel)
 
-1. Modifiez `rancher-demo-svc.yaml` pour remplacer `NodePort` par `LoadBalancer` :
+1. Modifiez `rancher-demo-svc.yaml` pour remplacer `NodePort` par `LoadBalancer` et utiliser le port 80 :
 
    ```yaml
    apiVersion: v1
@@ -192,35 +217,88 @@ minikube service rancher-demo-service
    kubectl apply -f rancher-demo-svc.yaml
    ```
 
-3. Vérifiez l'adresse IP externe attribuée :
+3. Avec **Minikube**, exécutez dans un deuxième terminal :
+
+   ```bash
+   minikube tunnel
+   ```
+
+   Laissez ce terminal actif.
+
+   Avec **Docker Desktop**, cette commande n'est pas nécessaire.
+
+4. Vérifiez l'adresse externe attribuée :
 
    ```bash
    kubectl get service rancher-demo-service
    ```
 
-4. Accédez à l'application via l'adresse IP ou le hostname affiché.
+5. Accédez à l'application :
+
+   - Minikube : `http://<EXTERNAL-IP>`
+   - Docker Desktop : `http://localhost`
 
 ---
 
-## Déployer sur **EKS (AWS)** – commandes de base
+## Déployer sur EKS (AWS) – commandes de base
+
+### Prérequis supplémentaires
+
+- Un cluster Amazon EKS opérationnel disposant de ressources de calcul.
+- AWS CLI installé et configuré.
+- Les autorisations IAM et Kubernetes nécessaires.
+- **AWS Load Balancer Controller** installé et configuré, ou **EKS Auto Mode** activé.
+
+### 1. Configurer l'accès au cluster
 
 ```bash
-# 1) Récupérer/mettre à jour le kubeconfig du cluster EKS
-aws eks update-kubeconfig --name <CLUSTER_NAME> --region <REGION>
-
-# 2) Déployer (réutilise les mêmes manifests que ci-dessus)
-kubectl apply -f rancher-demo-pod.yaml
-kubectl apply -f rancher-demo-deploy.yaml
-kubectl apply -f rancher-demo-svc.yaml
-
-# 3) Vérifier l’endpoint du Service
-kubectl get svc rancher-demo-service
-
-# (optionnel) Revenir à Minikube ou Docker Desktop
-kubectl config use-context minikube
-# ou
-kubectl config use-context docker-desktop
+aws eks update-kubeconfig --name "<CLUSTER_NAME>" --region "<REGION>"
+kubectl get nodes
 ```
+
+### 2. Déployer l'application
+
+Réutilisez le fichier Deployment créé précédemment :
+
+```bash
+kubectl apply -f rancher-demo-deploy.yaml
+```
+
+Créez un fichier `rancher-demo-svc-eks.yaml` pour exposer l'application sur Internet :
+
+```yaml
+apiVersion: v1
+kind: Service
+metadata:
+  name: rancher-demo-service
+  labels:
+    app: rancher-demo
+  annotations:
+    service.beta.kubernetes.io/aws-load-balancer-scheme: internet-facing
+spec:
+  type: LoadBalancer
+  selector:
+    app: rancher-demo
+  ports:
+  - port: 80
+    targetPort: 8080
+```
+
+Appliquez la configuration :
+
+```bash
+kubectl apply -f rancher-demo-svc-eks.yaml
+```
+
+### 3. Vérifier le déploiement et le Service
+
+```bash
+kubectl get deployments
+kubectl get pods
+kubectl get svc rancher-demo-service
+```
+
+Accédez à l'application via le hostname affiché dans la colonne `EXTERNAL-IP`.
 
 ---
 
@@ -232,75 +310,95 @@ Sur EKS, si le `Service` de type `LoadBalancer` reste avec `EXTERNAL-IP: <pendin
 kubectl describe svc rancher-demo-service
 ```
 
-tu vois un message du type :
+vous voyez un message du type :
 
 ```text
-Failed build model due to unable to resolve at least one subnet (0 match VPC and tags: [kubernetes.io/role/elb])
+Failed build model due to unable to resolve at least one subnet
+(0 match VPC and tags: [kubernetes.io/role/elb])
 ```
 
-alors le problème vient des **subnets du VPC** : ils ne sont pas tagués pour être utilisés par le Load Balancer.
+alors le contrôleur ne trouve pas de subnet public éligible à la création du Load Balancer.
 
-L’objectif est de taguer les subnets du cluster avec :
+Les tags à utiliser sont :
 
-* `kubernetes.io/role/elb = 1` (pour un Load Balancer public / internet-facing)
-* `kubernetes.io/cluster/<CLUSTER_NAME> = shared` (ou `owned`)
+- `kubernetes.io/role/elb = 1` : pour les subnets publics et les Load Balancers accessibles depuis Internet.
+- `kubernetes.io/role/internal-elb = 1` : pour les subnets privés et les Load Balancers internes.
 
-> Pour un Load Balancer **interne** (non exposé sur Internet), on utiliserait plutôt
-> `kubernetes.io/role/internal-elb = 1`.
+Le tag `kubernetes.io/cluster/<CLUSTER_NAME> = shared` (ou `owned`) est notamment requis par les anciennes versions (2.1.1 et antérieures) d'AWS Load Balancer Controller. Il n'est généralement plus obligatoire avec les versions récentes.
 
-#### 1) Récupérer la liste des subnets du cluster
+#### 1. Récupérer le VPC du cluster
 
 ```bash
-aws eks describe-cluster --name <CLUSTER_NAME> --region <REGION> \
-  --query "cluster.resourcesVpcConfig.subnetIds" \
-  --output text
+aws eks describe-cluster --name "<CLUSTER_NAME>" --region "<REGION>" --query "cluster.resourcesVpcConfig.vpcId" --output text
 ```
 
-Note les IDs retournés (par exemple `subnet-abc123 ...`).
+Notez l'identifiant du VPC retourné.
 
-#### 2) (Optionnel) Vérifier les tags existants
+#### 2. Récupérer les subnets du VPC et vérifier leurs tags
 
 ```bash
-aws ec2 describe-subnets \
-  --region <REGION> \
-  --subnet-ids <SUBNET_ID_1> <SUBNET_ID_2> <SUBNET_ID_3> \
-  --output table
+aws ec2 describe-subnets --region "<REGION>" --filters "Name=vpc-id,Values=<VPC_ID>" --output table
 ```
 
-Tu verras la section `Tags` pour chaque subnet.
+Depuis la console AWS, identifiez les subnets publics en vérifiant leurs tables de routage : ils doivent disposer d'une route vers un Internet Gateway.
 
-#### 3) Ajouter les tags attendus par EKS
+#### 3. Ajouter les tags attendus
 
-Exemple générique (à adapter) :
+Ajoutez le tag suivant uniquement aux subnets publics concernés :
 
 ```bash
-aws ec2 create-tags \
-  --region <REGION> \
-  --resources <SUBNET_ID_1> <SUBNET_ID_2> <SUBNET_ID_3> \
-  --tags Key=kubernetes.io/role/elb,Value=1 \
-         Key=kubernetes.io/cluster/<CLUSTER_NAME>,Value=shared
+aws ec2 create-tags --region "<REGION>" --resources "<PUBLIC_SUBNET_ID_1>" "<PUBLIC_SUBNET_ID_2>" --tags Key=kubernetes.io/role/elb,Value=1
 ```
 
-#### 4) Vérifier que le Load Balancer est créé
+Adaptez les identifiants et le nombre de subnets à votre configuration.
 
-Après quelques instants :
+Pour un Load Balancer interne, utilisez plutôt le tag `kubernetes.io/role/internal-elb` sur les subnets privés et la valeur `internal` dans l'annotation du Service.
+
+#### 4. Vérifier que le Load Balancer est créé
 
 ```bash
-kubectl get svc rancher-demo-service
+kubectl get svc rancher-demo-service --watch
 ```
 
-Tu dois voir un `EXTERNAL-IP` de la forme :
+Un hostname similaire au suivant doit apparaître dans la colonne `EXTERNAL-IP` :
 
 ```text
 k8s-default-rancherd-xxxx.elb.<REGION>.amazonaws.com
 ```
 
-Tu peux alors tester l’application :
+Vous pouvez alors tester l'application :
 
 ```bash
-curl http://<EXTERNAL-IP>/
+curl "http://<EXTERNAL-IP>/"
 ```
 
-ou simplement ouvrir l’URL dans un navigateur.
+Ou simplement ouvrir l'URL dans un navigateur.
 
 Si la page de `rancher-demo` apparaît, la configuration des subnets et du LoadBalancer sur EKS est correcte.
+
+---
+
+## Nettoyage des ressources AWS
+
+À la fin du TP, supprimez les ressources créées afin d'éviter des frais supplémentaires :
+
+```bash
+kubectl delete -f rancher-demo-svc-eks.yaml
+kubectl delete -f rancher-demo-deploy.yaml
+```
+
+Vérifiez également dans la console AWS que le Load Balancer associé a bien été supprimé.
+
+Si le cluster EKS a été créé uniquement pour ce TP, supprimez-le ainsi que ses ressources de calcul après utilisation.
+
+Pour revenir à votre cluster local :
+
+```bash
+kubectl config use-context minikube
+```
+
+ou :
+
+```bash
+kubectl config use-context docker-desktop
+```
